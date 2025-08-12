@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Platformer Game</title>
+    <style>
+        body { margin: 0; background: #222; }
+        canvas { display: block; margin: 0 auto; background: #fff; }
+    </style>
+</head>
+<body>
+<canvas id="game" width="600" height="600"></canvas>
+<script>
+// level (b = block, space = air)
+const level = [
+    "bbbbbbbbbbbb",
+    "b          b",
+    "bbb        b",
+    "b          b",
+    "b          b",
+    "b   bbbb   b",
+    "b          b",
+    "b          b",
+    "b      bbbbb",
+    "bbb        b",
+    "b          b",
+    "bbbbbbbbbbbb"
+];
+
+const tileSize = 50;
+let px = 50, py = 50; //player position
+let pvel = 0;    // horizontal velocity
+let pgrav = 0;   // vertical velocity
+let onGround = false;
+
+//physics simulation variables
+const gravityForce = 1;
+const frictionForce = 0.5;
+const maxSpeedX = 10;
+
+//track pressed keys
+const keys = {};
+
+//key codes
+const LEFT = 37, UP = 38, RIGHT = 39;
+
+//Collision test - expects w,h on both objects
+function collide(a, b) {
+    return a.x < b.x + b.w &&
+           a.x + a.w > b.x &&
+           a.y < b.y + b.h &&
+           a.y + a.h > b.y;
+}
+
+//displays the level
+function readLevel(ctx, lvl) {
+    for (let row = 0; row < lvl.length; row++) {
+        for (let col = 0; col < lvl[row].length; col++) {
+            if (lvl[row][col] === 'b') {
+                ctx.fillStyle = "rgb(132,211,240)";
+                ctx.fillRect(col * tileSize, row * tileSize, tileSize, tileSize);
+            }
+        }
+    }
+}
+
+//displays player
+function displayPlayer(ctx) {
+    ctx.fillStyle = "rgb(255,0,0)";
+    ctx.fillRect(px, py, tileSize, tileSize);
+}
+
+//allows player movement and calculates collisions
+function updatePlayer() {
+    onGround = false;
+    if (keys[RIGHT]) {
+        pvel += 1;
+    }
+    if (keys[LEFT]) {
+        pvel -= 1;
+    }
+
+    // keep speed from getting too high
+    if (pvel > maxSpeedX) pvel = maxSpeedX;
+    if (pvel < -maxSpeedX) pvel = -maxSpeedX;
+
+    // Apply horizontal movement
+    px += pvel;
+
+    // X collisions
+    for (let row = 0; row < level.length; row++) {
+        for (let col = 0; col < level[row].length; col++) {
+            if (level[row][col] !== 'b') continue;
+
+            const block = { x: col * tileSize, y: row * tileSize, w: tileSize, h: tileSize };
+            const player = { x: px, y: py, w: tileSize, h: tileSize };
+
+            if (collide(player, block)) {
+                // compute overlap distances
+                const overlapLeft  = (px + tileSize) - block.x;
+                const overlapRight = (block.x + block.w) - px;
+
+                // choose smallest pushback
+                if (overlapLeft < overlapRight) {
+                    px -= overlapLeft;
+                } else {
+                    px += overlapRight;
+                }
+                pvel = 0; // stop horizontal motion on collision
+            }
+        }
+    }
+
+    // Apply vertical movement
+    py += pgrav;
+
+    // Y collisions (resolve by minimum translation on Y)
+    for (let row2 = 0; row2 < level.length; row2++) {
+        for (let col2 = 0; col2 < level[row2].length; col2++) {
+            if (level[row2][col2] !== 'b') continue;
+
+            const block2 = { x: col2 * tileSize, y: row2 * tileSize, w: tileSize, h: tileSize};
+            const player2 = { x: px, y: py, w: tileSize, h: tileSize};
+
+            if (collide(player2, block2)) {
+                const overlapTop    = (py + tileSize) - block2.y;     // penetration from top
+                const overlapBottom = (block2.y + block2.h) - py;     // penetration from bottom
+
+                if (overlapTop < overlapBottom) {
+                    // player came from above, land on top of block
+                    py -= overlapTop;
+                    pgrav = 0;
+                    onGround = true;
+                } else {
+                    // hit head on bottom of block
+                    py += overlapBottom;
+                    pgrav = 0;
+                }
+            }
+        }
+    }
+
+    // friction: bring horizontal velocity toward 0
+    if (pvel > 0) {
+        pvel = Math.max(0, pvel - frictionForce);
+    } else if (pvel < 0) {
+        pvel = Math.min(0, pvel + frictionForce);
+    }
+
+    // Jump (only if onGround)
+    if (keys[UP] && onGround) {
+        pgrav = -18; // jump impulse (tweakable)
+        onGround = false;
+    }
+
+    // gravity (only if not standing)
+    if (!onGround) {
+        pgrav += gravityForce;
+    } else {
+        pgrav = 0;
+    }
+}
+
+//Main Loop
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    readLevel(ctx, level);
+    displayPlayer(ctx);
+    updatePlayer();
+    requestAnimationFrame(draw);
+}
+draw();
+
+// Update keys (for player controls)
+document.addEventListener('keydown', function(e) {
+    keys[e.keyCode] = true;
+});
+document.addEventListener('keyup', function(e) {
+    keys[e.keyCode] = false;
+});
+</script>
+</body>
+</html>
